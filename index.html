@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Workout Form & Rep Tracker</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <header class="app-header">
+    <h1>AI Workout Form &amp; Rep Tracker</h1>
+    <p class="subtitle">Local computer-vision form &amp; repetition analysis &mdash; runs entirely on this machine</p>
+  </header>
+
+  <main class="app-main">
+
+    <!-- Control panel -->
+    <section class="panel control-panel">
+      <div class="control-group">
+        <label for="exercise-select">Exercise</label>
+        <select id="exercise-select">
+          <option value="squat">Squat</option>
+          <option value="pushup">Push-up</option>
+          <option value="lunge">Lunge</option>
+        </select>
+      </div>
+
+      <div class="control-group buttons">
+        <button id="start-camera-btn" class="btn btn-primary">Start Camera</button>
+
+        <label class="btn btn-secondary file-btn">
+          Upload Video
+          <input type="file" id="video-upload" accept="video/*" hidden />
+        </label>
+
+        <button id="stop-btn" class="btn btn-danger" disabled>Stop</button>
+      </div>
+    </section>
+
+    <!-- Live view + stats -->
+    <section class="panel live-panel">
+      <div class="live-view">
+        <video id="live-video" autoplay muted playsinline></video>
+        <canvas id="overlay-canvas"></canvas>
+        <p id="live-placeholder" class="placeholder-text">Camera feed / uploaded video will appear here</p>
+      </div>
+
+      <div class="stats-box">
+        <div class="stat">
+          <span class="stat-label">Reps</span>
+          <span id="rep-count" class="stat-value">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Stage</span>
+          <span id="stage-value" class="stat-value">&mdash;</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Status</span>
+          <span id="status-indicator" class="status-dot status-neutral"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Results panel -->
+    <section class="panel results-panel">
+      <h2>Session Results</h2>
+      <div class="results-summary">
+        <div class="accuracy-score">
+          <span class="stat-label">Form Accuracy</span>
+          <span id="accuracy-value" class="stat-value accuracy">&mdash;%</span>
+        </div>
+        <ul id="issues-list" class="issues-list">
+          <li class="issue-placeholder">No session analyzed yet.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- History -->
+    <section class="panel history-panel">
+      <h2>Workout History</h2>
+      <table id="history-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Exercise</th>
+            <th>Reps</th>
+            <th>Accuracy %</th>
+          </tr>
+        </thead>
+        <tbody id="history-body">
+          <tr><td colspan="4" class="history-empty">No sessions logged yet.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+  </main>
+
+  <footer class="app-footer">
+    <p>Runs fully local &mdash; no external APIs. Front-end talks only to this app's own Flask backend.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
