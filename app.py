@@ -3,7 +3,7 @@ import uuid
 from flask import Flask, request, jsonify, send_from_directory
 from werkzeug.utils import secure_filename
 import database
-# import cv_engine  # Uncomment when your CV logic is ready
+import cv_engine
 
 # Serves index.html, style.css, and app.js directly from your project folder
 app = Flask(__name__, static_folder=".", static_url_path="")
@@ -51,31 +51,51 @@ def analyze_workout():
         if not filepath or not os.path.exists(filepath):
             return jsonify({"error": "Uploaded file not found"}), 404
 
-        # --- REPLACE WITH CV ENGINE CALL ---
-        # result = cv_engine.analyze_video(filepath, exercise)
-        result = {
-            "rep_count": 10,
-            "stage": "up",
-            "accuracy": 86,
-            "issues": ["Slight forward lean on rep 4", "Go deeper on squat"]
-        }
-        # -----------------------------------
+        result = cv_engine.analyze_video(filepath, exercise)
 
-        notes = "; ".join(result["issues"]) if result["issues"] else "Good form"
+        issues = result.get("issues")
+        notes = "; ".join(str(i) for i in issues) if isinstance(issues, list) and issues else "Good form"
         database.save_session(exercise, result["rep_count"], result["accuracy"], notes)
         return jsonify(result), 200
 
     else:
-        # Live camera poll (file_id is null while Start Camera is active)
-        # --- REPLACE WITH LIVE CV STATE ---
-        result = {
-            "rep_count": 0,
-            "stage": "up",
-            "accuracy": 92,
-            "issues": []
-        }
-        # ----------------------------------
+        # Live camera frame analysis
+        frame_base64 = data.get("frame")
+        if frame_base64:
+            result = cv_engine.live_analyzer.analyze_frame(frame_base64, exercise)
+        else:
+            result = {
+                "rep_count": int(cv_engine.live_analyzer.rep_count),
+                "stage": str(cv_engine.live_analyzer.stage),
+                "accuracy": int(cv_engine.live_analyzer.get_accuracy()),
+                "issues": cv_engine.live_analyzer.get_issues(),
+                "landmarks": [],
+            }
         return jsonify(result), 200
+
+
+@app.route("/reset", methods=["POST"])
+def reset_live():
+    # If a live workout was active with reps > 0, log it to the database
+    if cv_engine.live_analyzer.rep_count > 0:
+        exercise = cv_engine.live_analyzer.current_exercise or "squat"
+        issues = cv_engine.live_analyzer.get_issues()
+        notes = "; ".join(str(i) for i in issues) if issues else "Good form"
+        database.save_session(
+            exercise,
+            cv_engine.live_analyzer.rep_count,
+            cv_engine.live_analyzer.get_accuracy(),
+            notes,
+        )
+    cv_engine.live_analyzer.reset()
+    return jsonify({
+        "status": "reset",
+        "rep_count": 0,
+        "stage": "up",
+        "accuracy": 100,
+        "issues": [],
+        "landmarks": [],
+    }), 200
 
 
 @app.route("/history", methods=["GET"])
