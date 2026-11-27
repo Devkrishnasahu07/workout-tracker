@@ -1,7 +1,7 @@
 /*
  * AI Workout Form & Rep Tracker — front-end logic
- * Vanilla JS only. Every network call below hits THIS APP'S OWN Flask
- * backend (relative paths like "/analyze") — never a third-party or
+ * Vanilla JS only. Every network call hits THIS APP'S OWN Flask
+ * backend (relative paths like "/analyze" and "/reset") — never a third-party or
  * external API. That keeps the front-end compliant with the
  * "front-end cannot be API based" rule.
  */
@@ -13,6 +13,7 @@ const videoUploadInput = document.getElementById("video-upload");
 
 const liveVideo = document.getElementById("live-video");
 const overlayCanvas = document.getElementById("overlay-canvas");
+const overlayCtx = overlayCanvas.getContext("2d");
 const livePlaceholder = document.getElementById("live-placeholder");
 
 const repCountEl = document.getElementById("rep-count");
@@ -24,8 +25,115 @@ const issuesListEl = document.getElementById("issues-list");
 
 const historyBody = document.getElementById("history-body");
 
+// Offscreen hidden canvas for taking webcam snapshots
+const captureCanvas = document.createElement("canvas");
+const captureCtx = captureCanvas.getContext("2d");
+
 let mediaStream = null;
 let pollTimer = null;
+let isSendingFrame = false;
+
+// MediaPipe Pose 33-point connections
+const POSE_CONNECTIONS = [
+  // Face / Head
+  [0, 1], [1, 2], [2, 3], [3, 7],
+  [0, 4], [4, 5], [5, 6], [6, 8],
+  [9, 10],
+  // Shoulders & Torso
+  [11, 12],
+  [11, 23],
+  [12, 24],
+  [23, 24],
+  // Left arm
+  [11, 13],
+  [13, 15],
+  [15, 17],
+  [15, 19],
+  [15, 21],
+  [17, 19],
+  // Right arm
+  [12, 14],
+  [14, 16],
+  [16, 18],
+  [16, 20],
+  [16, 22],
+  [18, 20],
+  // Left leg
+  [23, 25],
+  [25, 27],
+  [27, 29],
+  [27, 31],
+  [29, 31],
+  // Right leg
+  [24, 26],
+  [26, 28],
+  [28, 30],
+  [28, 32],
+  [30, 32],
+];
+
+/* ---------------------------------------------------------------- */
+/* Skeleton drawing                                                 */
+/* ---------------------------------------------------------------- */
+
+function drawSkeleton(landmarks) {
+  const w = liveVideo.videoWidth || overlayCanvas.clientWidth || 640;
+  const h = liveVideo.videoHeight || overlayCanvas.clientHeight || 480;
+
+  if (overlayCanvas.width !== w || overlayCanvas.height !== h) {
+    overlayCanvas.width = w;
+    overlayCanvas.height = h;
+  }
+
+  overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+  if (!landmarks || landmarks.length === 0) {
+    return;
+  }
+
+  // Draw connecting bones
+  overlayCtx.lineWidth = 4;
+  overlayCtx.strokeStyle = "#00e599"; // accent color
+  overlayCtx.lineCap = "round";
+
+  // Only draw skeleton lines where both endpoints have visibility >= 0.6
+  for (const [startIdx, endIdx] of POSE_CONNECTIONS) {
+    const p1 = landmarks[startIdx];
+    const p2 = landmarks[endIdx];
+    if (
+      p1 && p2 &&
+      p1[0] !== undefined && p2[0] !== undefined &&
+      (p1[2] === undefined || p1[2] >= 0.6) &&
+      (p2[2] === undefined || p2[2] >= 0.6)
+    ) {
+      overlayCtx.beginPath();
+      overlayCtx.moveTo(p1[0] * w, p1[1] * h);
+      overlayCtx.lineTo(p2[0] * w, p2[1] * h);
+      overlayCtx.stroke();
+    }
+  }
+
+  // Draw joint landmarks where visibility >= 0.6 so off-screen joints aren't drawn
+  overlayCtx.fillStyle = "#ffffff";
+  overlayCtx.strokeStyle = "#00875a";
+  overlayCtx.lineWidth = 2;
+
+  for (let i = 0; i < landmarks.length; i++) {
+    const pt = landmarks[i];
+    if (pt && pt[0] !== undefined && (pt[2] === undefined || pt[2] >= 0.6)) {
+      const x = pt[0] * w;
+      const y = pt[1] * h;
+      overlayCtx.beginPath();
+      overlayCtx.arc(x, y, 4, 0, 2 * Math.PI);
+      overlayCtx.fill();
+      overlayCtx.stroke();
+    }
+  }
+}
+
+function clearOverlayCanvas() {
+  overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+}
 
 /* ---------------------------------------------------------------- */
 /* Camera controls                                                   */
@@ -33,16 +141,15 @@ let pollTimer = null;
 
 async function startCamera() {
   try {
-    mediaStream = await navigator.mediaDevices.getUserMedia({ video: true });
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 480 } },
+    });
     liveVideo.srcObject = mediaStream;
     livePlaceholder.style.display = "none";
 
     startCameraBtn.disabled = true;
     stopBtn.disabled = false;
 
-    // Let the backend know a live session has started for the chosen exercise.
-    // Replace this with however your Flask app wants to receive frames
-    // (e.g. periodic canvas snapshots posted to /analyze).
     beginAnalysisLoop();
   } catch (err) {
     console.error("Could not access camera:", err);
@@ -50,7 +157,7 @@ async function startCamera() {
   }
 }
 
-function stopSession() {
+async function stopSession() {
   if (mediaStream) {
     mediaStream.getTracks().forEach((track) => track.stop());
     mediaStream = null;
@@ -66,10 +173,31 @@ function stopSession() {
     clearInterval(pollTimer);
     pollTimer = null;
   }
+
+  clearOverlayCanvas();
+
+  // Reset live counter on backend and reload history
+  try {
+    await fetch("/reset", { method: "POST" });
+    await loadHistory();
+  } catch (err) {
+    console.error("Reset failed:", err);
+  }
 }
 
 startCameraBtn.addEventListener("click", startCamera);
 stopBtn.addEventListener("click", stopSession);
+
+// Reset when user changes exercise
+exerciseSelect.addEventListener("change", async () => {
+  try {
+    await fetch("/reset", { method: "POST" });
+  } catch (err) {
+    console.error("Reset on exercise change failed:", err);
+  }
+  clearOverlayCanvas();
+  updateLiveStats({ rep_count: 0, stage: "—", accuracy: 100, issues: [] });
+});
 
 /* ---------------------------------------------------------------- */
 /* Video upload                                                       */
@@ -79,6 +207,12 @@ videoUploadInput.addEventListener("change", async (event) => {
   const file = event.target.files[0];
   if (!file) return;
 
+  // Stop live camera if active
+  if (mediaStream) {
+    stopSession();
+  }
+
+  clearOverlayCanvas();
   livePlaceholder.style.display = "none";
   liveVideo.src = URL.createObjectURL(file);
   liveVideo.srcObject = null;
@@ -89,37 +223,72 @@ videoUploadInput.addEventListener("change", async (event) => {
   formData.append("exercise", exerciseSelect.value);
 
   try {
-    // Backend route: POST /upload — accepts the video file.
     const uploadRes = await fetch("/upload", {
       method: "POST",
       body: formData,
     });
     const uploadData = await uploadRes.json();
-
-    // Once uploaded, ask the backend to analyze it.
     await requestAnalysis(uploadData.file_id);
+    await loadHistory();
   } catch (err) {
     console.error("Upload failed:", err);
   }
 });
 
 /* ---------------------------------------------------------------- */
-/* Talking to the backend (own routes only)                          */
+/* Live frame capture & Backend communication                        */
 /* ---------------------------------------------------------------- */
 
 function beginAnalysisLoop() {
-  // Polls the backend every second for the latest rep/stage/accuracy
-  // reading while a live camera session is active.
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+
+  // Reset live state on backend for clean start
+  fetch("/reset", { method: "POST" }).catch(console.error);
+
+  // Capture frame every ~200ms
   pollTimer = setInterval(async () => {
-    await requestAnalysis(null, exerciseSelect.value);
-  }, 1000);
+    if (isSendingFrame) return;
+    if (!mediaStream || liveVideo.readyState < 2) return; // HAVE_CURRENT_DATA
+
+    const vw = liveVideo.videoWidth || 640;
+    const vh = liveVideo.videoHeight || 480;
+
+    // Scale down to max 480 width for fast encoding and low latency
+    const scale = Math.min(1.0, 480 / vw);
+    captureCanvas.width = Math.round(vw * scale);
+    captureCanvas.height = Math.round(vh * scale);
+
+    captureCtx.drawImage(liveVideo, 0, 0, captureCanvas.width, captureCanvas.height);
+    const frameData = captureCanvas.toDataURL("image/jpeg", 0.7);
+
+    isSendingFrame = true;
+    try {
+      const res = await fetch("/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          exercise: exerciseSelect.value,
+          frame: frameData,
+        }),
+      });
+      const data = await res.json();
+      updateLiveStats(data);
+      if (data.landmarks) {
+        drawSkeleton(data.landmarks);
+      }
+    } catch (err) {
+      console.error("Live analysis error:", err);
+    } finally {
+      isSendingFrame = false;
+    }
+  }, 200);
 }
 
 async function requestAnalysis(fileId, exercise) {
   try {
-    // Backend route: POST /analyze
-    // Expected JSON response shape:
-    // { rep_count: number, stage: "up"|"down", accuracy: number, issues: string[] }
     const res = await fetch("/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -154,7 +323,7 @@ function updateLiveStats(data) {
 
 function renderIssues(issues) {
   issuesListEl.innerHTML = "";
-  if (issues.length === 0) {
+  if (!issues || issues.length === 0) {
     const li = document.createElement("li");
     li.className = "issue-placeholder";
     li.textContent = "No form issues detected.";
@@ -174,8 +343,6 @@ function renderIssues(issues) {
 
 async function loadHistory() {
   try {
-    // Backend route: GET /history
-    // Expected JSON response: [{ date, exercise, reps, accuracy }, ...]
     const res = await fetch("/history");
     const sessions = await res.json();
     renderHistory(sessions);
