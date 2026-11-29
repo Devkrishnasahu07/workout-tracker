@@ -4,107 +4,773 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI Workout Form & Rep Tracker</title>
+  <title>FitAI Local — AI Home Calisthenics &amp; Form Coach</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("fitai_theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.setAttribute("data-theme", saved);
+        } else {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="style.css" />
 </head>
 
 <body>
 
-  <header class="app-header">
-    <h1>AI Workout Form &amp; Rep Tracker</h1>
-    <p class="subtitle">Local computer-vision form &amp; repetition analysis &mdash; runs entirely on this machine</p>
-  </header>
+  <!-- Ambient Form Aura & Subtle Grain Background -->
+  <div id="ambient-aura" class="ambient-aura" aria-hidden="true"></div>
+  <div class="ambient-grain" aria-hidden="true"></div>
 
-  <main class="app-main">
+  <!-- ═══════════════════════════════════════════════════════════════════
+       AUTH SCREEN (shown by default; hidden when logged in)
+       ═══════════════════════════════════════════════════════════════════ -->
+  <div id="auth-view" class="auth-screen">
+    <div class="auth-backdrop"></div>
 
-    <!-- Control panel -->
-    <section class="panel control-panel">
-      <div class="control-group">
-        <label for="exercise-select">Exercise</label>
-        <select id="exercise-select">
-          <option value="squat">Squat</option>
-          <option value="pushup">Push-up</option>
-          <option value="lunge">Lunge</option>
-        </select>
+    <!-- Top-Right Theme Toggle in Auth View -->
+    <button id="auth-theme-toggle" class="theme-toggle-btn theme-toggle-auth" type="button" aria-label="Toggle Day / Night mode" title="Toggle Day / Night mode">
+      <span class="theme-toggle-track">
+        <span class="theme-toggle-thumb"></span>
+      </span>
+      <span class="theme-toggle-icon">🌙</span>
+      <span class="theme-toggle-text">Night Mode</span>
+    </button>
+
+    <div class="auth-card">
+      <div class="auth-logo">
+        <span class="auth-logo-icon">⚡</span>
+        <span class="auth-logo-text">FitAI <span class="auth-logo-accent">Local</span></span>
+      </div>
+      <p class="auth-tagline">AI Home Calisthenics &amp; Form Coach · 100% offline</p>
+
+      <!-- Tab switcher -->
+      <div class="auth-tabs" role="tablist">
+        <button class="auth-tab active" data-tab="login" role="tab" aria-selected="true">Sign In</button>
+        <button class="auth-tab" data-tab="register" role="tab" aria-selected="false">Create Account</button>
       </div>
 
-      <div class="control-group buttons">
-        <button id="start-camera-btn" class="btn btn-primary">Start Camera</button>
-
-        <label class="btn btn-secondary file-btn">
-          Upload Video
-          <input type="file" id="video-upload" accept="video/*" hidden />
-        </label>
-
-        <button id="stop-btn" class="btn btn-danger" disabled>Stop</button>
-      </div>
-    </section>
-
-    <!-- Live view + stats -->
-    <section class="panel live-panel">
-      <div class="live-view">
-        <video id="live-video" autoplay muted playsinline></video>
-        <canvas id="overlay-canvas"></canvas>
-        <p id="live-placeholder" class="placeholder-text">Camera feed / uploaded video will appear here</p>
-      </div>
-
-      <div class="stats-box">
-        <div class="stat">
-          <span class="stat-label">Reps</span>
-          <span id="rep-count" class="stat-value">0</span>
+      <!-- Login form -->
+      <form id="login-form" class="auth-form" autocomplete="on">
+        <div class="form-group">
+          <label class="form-label" for="login-email">Email</label>
+          <input class="form-input" id="login-email" type="email" placeholder="you@example.com" autocomplete="email" required />
         </div>
-        <div class="stat">
-          <span class="stat-label">Stage</span>
-          <span id="stage-value" class="stat-value">&mdash;</span>
+        <div class="form-group">
+          <label class="form-label" for="login-password">Password</label>
+          <input class="form-input" id="login-password" type="password" placeholder="••••••••" autocomplete="current-password" required />
         </div>
-        <div class="stat">
-          <span class="stat-label">Status</span>
-          <span id="status-indicator" class="status-dot status-neutral"></span>
+        <div id="login-error" class="auth-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+        <button type="button" id="demo-login-btn" class="btn btn-demo btn-full">⚡ Demo Login (one click)</button>
+      </form>
+
+      <!-- Register form (2-column layout with live BMI calculation) -->
+      <form id="register-form" class="auth-form hidden" autocomplete="on">
+        <div class="reg-grid">
+          <!-- Column 1: Account credentials & Goal -->
+          <div class="reg-col">
+            <div class="form-group">
+              <label class="form-label" for="reg-name">Full Name</label>
+              <input class="form-input" id="reg-name" type="text" placeholder="Your name" autocomplete="name" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="reg-email">Email</label>
+              <input class="form-input" id="reg-email" type="email" placeholder="you@example.com" autocomplete="email" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="reg-password">Password <span class="form-hint">(min 6 chars)</span></label>
+              <input class="form-input" id="reg-password" type="password" placeholder="••••••••" autocomplete="new-password" required minlength="6" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="reg-goal">Fitness Goal</label>
+              <select class="form-input" id="reg-goal">
+                <option value="Build Muscle">Build Muscle</option>
+                <option value="Weight Loss">Weight Loss</option>
+                <option value="General Fitness" selected>General Fitness</option>
+                <option value="Endurance &amp; Stamina">Endurance &amp; Stamina</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Column 2: Health metrics & Live BMI Preview -->
+          <div class="reg-col">
+            <div class="form-group">
+              <label class="form-label" for="reg-reps">Daily Rep Target</label>
+              <input class="form-input" id="reg-reps" type="number" min="5" max="1000" step="5" value="50" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="reg-weight">Body Weight (kg)</label>
+              <input class="form-input" id="reg-weight" type="number" min="20" max="300" step="0.5" value="65" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="reg-height">Height (cm)</label>
+              <input class="form-input" id="reg-height" type="number" min="80" max="250" step="0.5" value="175" required />
+            </div>
+
+            <!-- Live Calculated BMI Card -->
+            <div class="reg-bmi-card" id="reg-bmi-card">
+              <div class="reg-bmi-header">
+                <span class="reg-bmi-title">Calculated BMI</span>
+                <span class="bmi-category-badge bmi-normal" id="reg-bmi-badge">Normal</span>
+              </div>
+              <div class="reg-bmi-val-wrap">
+                <span class="reg-bmi-val" id="reg-bmi-val">21.2</span>
+                <span class="reg-bmi-unit">kg/m²</span>
+              </div>
+              <p class="reg-bmi-desc" id="reg-bmi-desc">Healthy weight range</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="register-error" class="auth-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full">Create Account</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       APP SHELL (shown when logged in)
+       ═══════════════════════════════════════════════════════════════════ -->
+  <div id="app-shell" class="app-shell hidden">
+
+    <!-- ── Sidebar ───────────────────────────────────────────────────── -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <span class="sidebar-brand-icon">⚡</span>
+        <span class="sidebar-brand-text">FitAI <strong>Local</strong></span>
+      </div>
+
+      <!-- User avatar + name -->
+      <div class="sidebar-user">
+        <div class="user-avatar" id="sidebar-avatar">D</div>
+        <div class="sidebar-user-info">
+          <span class="sidebar-user-name" id="sidebar-name">—</span>
+          <span class="sidebar-user-goal" id="sidebar-goal">—</span>
         </div>
       </div>
-    </section>
 
-    <!-- Results panel -->
-    <section class="panel results-panel">
-      <h2>Session Results</h2>
-      <div class="results-summary">
-        <div class="accuracy-score">
-          <span class="stat-label">Form Accuracy</span>
-          <span id="accuracy-value" class="stat-value accuracy">&mdash;%</span>
+      <!-- Daily goal mini progress bar -->
+      <div class="sidebar-goal-bar">
+        <div class="goal-bar-header">
+          <span class="goal-bar-label">Today's Goal</span>
+          <span class="goal-bar-pct" id="goal-bar-pct">0 / 50 reps</span>
         </div>
-        <ul id="issues-list" class="issues-list">
-          <li class="issue-placeholder">No session analyzed yet.</li>
-        </ul>
+        <div class="goal-bar-track">
+          <div class="goal-bar-fill" id="goal-bar-fill" style="width:0%"></div>
+        </div>
       </div>
-    </section>
 
-    <!-- History -->
-    <section class="panel history-panel">
-      <h2>Workout History</h2>
-      <table id="history-table">
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>Exercise</th>
-            <th>Reps</th>
-            <th>Accuracy %</th>
-          </tr>
-        </thead>
-        <tbody id="history-body">
-          <tr>
-            <td colspan="4" class="history-empty">No sessions logged yet.</td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
+      <!-- Navigation -->
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <div class="sidebar-nav-pill" id="sidebar-nav-pill" aria-hidden="true"></div>
+        <button class="nav-item active" data-tab="dashboard">
+          <span class="nav-icon">📊</span>
+          <span class="nav-label">Dashboard</span>
+        </button>
+        <button class="nav-item" data-tab="studio">
+          <span class="nav-icon">🎥</span>
+          <span class="nav-label">AI Workout Studio</span>
+        </button>
+        <button class="nav-item" data-tab="history">
+          <span class="nav-icon">📋</span>
+          <span class="nav-label">Workout History</span>
+        </button>
+        <button class="nav-item" data-tab="profile">
+          <span class="nav-icon">👤</span>
+          <span class="nav-label">Profile &amp; Goals</span>
+        </button>
+      </nav>
 
-  </main>
+      <button id="logout-btn" class="sidebar-logout">
+        <span>🚪</span> Logout
+      </button>
+    </aside>
 
-  <footer class="app-footer">
-    <p>Runs fully local &mdash; no external APIs. Front-end talks only to this app's own Flask backend.</p>
-  </footer>
+    <!-- ── Main content area ─────────────────────────────────────────── -->
+    <main class="app-main" id="app-main">
+
+      <!-- ── Global Main Header with Theme Switch ─────────────────────── -->
+      <header class="main-header" id="main-header">
+        <div class="main-header-left">
+          <span class="header-chip"><span class="chip-pulse"></span> 100% Offline Calisthenics</span>
+        </div>
+        <div class="main-header-right">
+          <button id="app-theme-toggle" class="theme-toggle-btn" type="button" aria-label="Toggle Day / Night mode" title="Toggle Day / Night mode">
+            <span class="theme-toggle-track">
+              <span class="theme-toggle-thumb"></span>
+            </span>
+            <span class="theme-toggle-icon">🌙</span>
+            <span class="theme-toggle-text">Night Mode</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- ══ DASHBOARD TAB ══════════════════════════════════════════════ -->
+      <section class="tab-content active" id="tab-dashboard">
+
+        <div class="page-header">
+          <div>
+            <div class="dash-title-row">
+              <h1 class="page-title" id="dash-welcome">Good morning! 👋</h1>
+              <div class="dash-bmi-badge" id="dash-bmi-badge" title="Body Mass Index">
+                <span class="dash-bmi-icon">⚖️</span>
+                <span class="dash-bmi-label">BMI: <strong id="dash-bmi-val">—</strong></span>
+                <span class="bmi-category-badge" id="dash-bmi-cat">—</span>
+              </div>
+            </div>
+            <p class="page-subtitle">AI Home Calisthenics &amp; Form Coach — here's your overview today.</p>
+          </div>
+          <button class="btn btn-primary" id="quick-workout-btn">
+            🎥 Start Quick Workout
+          </button>
+        </div>
+
+        <!-- KPI Cards row -->
+        <div class="kpi-grid">
+          <!-- Today's Reps with SVG ring -->
+          <div class="kpi-card kpi-reps">
+            <div class="kpi-ring-wrap">
+              <svg class="kpi-ring" viewBox="0 0 80 80">
+                <defs>
+                  <linearGradient id="goal-ring-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#10b981" />
+                    <stop offset="100%" stop-color="#06b6d4" />
+                  </linearGradient>
+                  <filter id="goal-ring-glow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="2" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                </defs>
+                <circle class="ring-track" cx="40" cy="40" r="32" />
+                <circle class="ring-fill" id="ring-fill" cx="40" cy="40" r="32"
+                  stroke="url(#goal-ring-gradient)" filter="url(#goal-ring-glow)"
+                  stroke-dasharray="0 201" stroke-dashoffset="0" />
+              </svg>
+              <div class="kpi-ring-label">
+                <span class="kpi-big" id="kpi-today-reps">0</span>
+                <span class="kpi-small" id="kpi-target-label">/ 50</span>
+              </div>
+            </div>
+            <div class="kpi-info">
+              <span class="kpi-title">Today's Reps</span>
+              <span class="kpi-sub" id="kpi-reps-sub">vs daily goal</span>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-icon">🔥</div>
+            <div class="kpi-info">
+              <span class="kpi-title">Workout Streak</span>
+              <span class="kpi-big" id="kpi-streak">0</span>
+              <span class="kpi-unit">days</span>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-icon">🎯</div>
+            <div class="kpi-info">
+              <span class="kpi-title">Avg Form Accuracy</span>
+              <span class="kpi-big accent" id="kpi-accuracy">—</span>
+              <span class="kpi-unit">%</span>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-icon">⚡</div>
+            <div class="kpi-info">
+              <span class="kpi-title">Est. Calories Burned</span>
+              <span class="kpi-big" id="kpi-calories">0</span>
+              <span class="kpi-unit">kcal</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 7-day chart -->
+        <div class="panel chart-panel">
+          <div class="chart-header">
+            <span class="chart-title">7-Day Activity — Reps &amp; Accuracy</span>
+            <span class="chart-legend">
+              <span class="legend-dot legend-reps"></span> Reps
+              <span class="legend-dot legend-good" style="margin-left:12px"></span> Accuracy
+            </span>
+          </div>
+          <div id="dash-chart-container" class="history-chart-container"></div>
+        </div>
+
+        <!-- Rich Analytics Grid: 28-Day Consistency Heatmap & Muscle Focus Breakdown -->
+        <div class="dash-analytics-grid">
+          <!-- 28-Day Workout Consistency Heatmap -->
+          <div class="panel heatmap-panel">
+            <div class="chart-header">
+              <div>
+                <span class="chart-title">28-Day Consistency Heatmap 🗓️</span>
+                <span class="panel-subtitle">Activity intensity across the past 4 weeks</span>
+              </div>
+              <div class="heatmap-legend">
+                <span class="legend-text">0</span>
+                <span class="heatmap-swatch lvl-0" title="0 reps"></span>
+                <span class="heatmap-swatch lvl-1" title="1-15 reps"></span>
+                <span class="heatmap-swatch lvl-2" title="16-35 reps"></span>
+                <span class="heatmap-swatch lvl-3" title="36-60 reps"></span>
+                <span class="heatmap-swatch lvl-4" title="60+ reps"></span>
+                <span class="legend-text">60+</span>
+              </div>
+            </div>
+            <div class="heatmap-container" id="heatmap-container">
+              <div class="heatmap-grid" id="heatmap-grid"></div>
+            </div>
+            <div class="heatmap-footer">
+              <span id="heatmap-summary">Active days: <strong>0 / 28</strong></span>
+              <span id="heatmap-tooltip-caption" class="heatmap-tooltip-caption">Hover over any day to inspect reps</span>
+            </div>
+          </div>
+
+          <!-- Muscle Focus Breakdown -->
+          <div class="panel muscle-focus-panel">
+            <div class="chart-header">
+              <div>
+                <span class="chart-title">Muscle Focus Breakdown 🎯</span>
+                <span class="panel-subtitle">Calisthenics volume by movement pattern</span>
+              </div>
+              <span class="muscle-focus-badge" id="muscle-primary-badge">Full Body</span>
+            </div>
+            <div class="muscle-bars-list" id="muscle-bars-list">
+              <!-- Dynamically rendered via app.js -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Personal Records -->
+        <h2 class="section-heading">Personal Records 🏆</h2>
+        <div class="pr-grid" id="pr-grid">
+          <div class="pr-card" data-ex="squat">
+            <span class="pr-icon">🏋️</span>
+            <span class="pr-name">Squat</span>
+            <span class="pr-value" id="pr-squat">— reps</span>
+          </div>
+          <div class="pr-card" data-ex="pushup">
+            <span class="pr-icon">💪</span>
+            <span class="pr-name">Push-up</span>
+            <span class="pr-value" id="pr-pushup">— reps</span>
+          </div>
+          <div class="pr-card" data-ex="pullup">
+            <span class="pr-icon">🧗</span>
+            <span class="pr-name">Pull-up</span>
+            <span class="pr-value" id="pr-pullup">— reps</span>
+          </div>
+          <div class="pr-card" data-ex="lunge">
+            <span class="pr-icon">🦵</span>
+            <span class="pr-name">Lunge</span>
+            <span class="pr-value" id="pr-lunge">— reps</span>
+          </div>
+          <div class="pr-card" data-ex="plank">
+            <span class="pr-icon">⏱️</span>
+            <span class="pr-name">Plank</span>
+            <span class="pr-value" id="pr-plank">— s</span>
+          </div>
+          <div class="pr-card" data-ex="jumping_jacks">
+            <span class="pr-icon">⭐</span>
+            <span class="pr-name">Jumping Jacks</span>
+            <span class="pr-value" id="pr-jacks">— reps</span>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ══ AI WORKOUT STUDIO TAB ═══════════════════════════════════════ -->
+      <section class="tab-content" id="tab-studio">
+
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">AI Home Calisthenics &amp; Form Coach 🎥</h1>
+            <p class="page-subtitle">Live computer-vision form &amp; rep analysis — 100% local</p>
+          </div>
+        </div>
+
+        <!-- Exercise cards -->
+        <div class="panel control-panel">
+          <div class="control-group exercise-selection-group">
+            <label class="control-label">Select Exercise</label>
+            <div class="exercise-cards" id="exercise-cards" role="radiogroup" aria-label="Select Exercise">
+              <button type="button" class="exercise-card active" data-exercise="squat" role="radio" aria-checked="true">
+                <span class="card-icon">🏋️</span>
+                <span class="card-name">Squat</span>
+                <span class="card-target">Legs &amp; Glutes</span>
+              </button>
+              <button type="button" class="exercise-card" data-exercise="pushup" role="radio" aria-checked="false">
+                <span class="card-icon">💪</span>
+                <span class="card-name">Push-up</span>
+                <span class="card-target">Chest &amp; Triceps</span>
+              </button>
+              <button type="button" class="exercise-card" data-exercise="pullup" role="radio" aria-checked="false">
+                <span class="card-icon">🧗</span>
+                <span class="card-name">Pull-up</span>
+                <span class="card-target">Upper Body Pull</span>
+              </button>
+              <button type="button" class="exercise-card" data-exercise="lunge" role="radio" aria-checked="false">
+                <span class="card-icon">🦵</span>
+                <span class="card-name">Lunge</span>
+                <span class="card-target">Legs &amp; Core</span>
+              </button>
+              <button type="button" class="exercise-card" data-exercise="plank" role="radio" aria-checked="false">
+                <span class="card-icon">⏱️</span>
+                <span class="card-name">Plank</span>
+                <span class="card-target">Core Isometric</span>
+              </button>
+              <button type="button" class="exercise-card" data-exercise="jumping_jacks" role="radio" aria-checked="false">
+                <span class="card-icon">⭐</span>
+                <span class="card-name">Jumping Jacks</span>
+                <span class="card-target">Full-Body Cardio</span>
+              </button>
+            </div>
+            <input type="hidden" id="exercise-select" value="squat" />
+          </div>
+
+          <!-- Form Tip & Camera Setup Strip -->
+          <div class="form-tip-strip" id="form-tip-strip">
+            <div class="tip-section">
+              <span class="tip-badge">📐 Target Angles</span>
+              <span class="tip-content" id="tip-angles">Knee &lt; 95° at depth, &gt; 160° at standing | Keep chest upright</span>
+            </div>
+            <div class="tip-divider"></div>
+            <div class="tip-section">
+              <span class="tip-badge">📷 Camera Setup</span>
+              <span class="tip-content" id="tip-camera">Side-on view at hip height, full body visible from head to feet</span>
+            </div>
+          </div>
+
+          <div class="control-group buttons">
+            <button id="voice-coach-btn" class="btn btn-secondary voice-btn active" title="Toggle Voice Coach">
+              <span class="voice-icon">🔊</span>
+              <span class="voice-text">Voice Coach: On</span>
+            </button>
+            <button id="start-camera-btn" class="btn btn-primary">Start Camera</button>
+            <label class="btn btn-secondary file-btn">
+              Upload Video
+              <input type="file" id="video-upload" accept="video/*" hidden />
+            </label>
+            <button id="stop-btn" class="btn btn-danger" disabled>Stop</button>
+          </div>
+        </div>
+
+        <!-- Live view + stats -->
+        <div class="panel live-panel">
+          <div class="live-view" id="live-view-container">
+            <!-- Pulsing live-recording indicator pill -->
+            <div id="live-indicator-pill" class="live-indicator-pill hidden">
+              <span class="live-rec-dot"></span>
+              <span class="live-rec-text">LIVE REC</span>
+            </div>
+
+            <!-- Live Range-of-Motion (ROM) Depth Meter -->
+            <div class="rom-depth-meter" id="rom-depth-meter" aria-label="Range of Motion Depth Gauge">
+              <div class="rom-meter-header">
+                <span class="rom-meter-title" id="rom-meter-title">DEPTH</span>
+                <span class="rom-meter-badge" id="rom-meter-badge">0%</span>
+              </div>
+              <div class="rom-meter-track">
+                <div class="rom-meter-target-line" id="rom-target-line" title="Target Depth Threshold">
+                  <span class="rom-target-label">TARGET</span>
+                </div>
+                <div class="rom-meter-fill" id="rom-meter-fill" style="height: 0%"></div>
+              </div>
+              <div class="rom-meter-feedback" id="rom-meter-feedback">READY</div>
+            </div>
+
+            <video id="live-video" autoplay muted playsinline></video>
+            <canvas id="overlay-canvas"></canvas>
+            <p id="live-placeholder" class="placeholder-text">Camera feed / uploaded video will appear here</p>
+
+            <!-- Pre-workout 3-second countdown overlay -->
+            <div id="countdown-overlay" class="countdown-overlay hidden">
+              <div class="countdown-circle">
+                <span class="countdown-number" id="countdown-number">3</span>
+              </div>
+              <p class="countdown-label" id="countdown-label">Get in position!</p>
+            </div>
+
+            <!-- Voice Coach Live Caption Overlay with Ticker Viewport -->
+            <div id="voice-caption-box" class="voice-caption-box caption-info">
+              <div class="caption-pulse-icon" aria-hidden="true">
+                <span class="caption-bar bar-1"></span>
+                <span class="caption-bar bar-2"></span>
+                <span class="caption-bar bar-3"></span>
+                <span class="caption-bar bar-4"></span>
+              </div>
+              <span class="caption-coach-tag">COACH</span>
+              <div class="caption-ticker-viewport" id="caption-viewport">
+                <span class="caption-text current" id="voice-caption-text">Voice Coach ready — click Start Camera</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="stats-box">
+            <div class="stat stat-reps" id="rep-card">
+              <canvas id="rep-celebration-canvas" class="rep-celebration-canvas" aria-hidden="true"></canvas>
+              <div class="rep-shockwave" id="rep-shockwave" aria-hidden="true"></div>
+              <span class="stat-label" id="rep-label">Reps</span>
+              <span id="rep-count" class="stat-value">0</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Stage</span>
+              <span id="stage-value" class="stat-value">&mdash;</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Joint Angle</span>
+              <span id="angle-value" class="stat-value">&mdash;&deg;</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Status</span>
+              <span id="status-indicator" class="status-dot status-neutral"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Session results -->
+        <div class="panel results-panel">
+          <h2>Session Results</h2>
+          <div class="results-summary">
+            <div class="accuracy-score">
+              <span class="stat-label">Form Accuracy</span>
+              <span id="accuracy-value" class="stat-value accuracy">&mdash;%</span>
+            </div>
+            <ul id="issues-list" class="issues-list">
+              <li class="issue-placeholder">No session analyzed yet.</li>
+            </ul>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ══ HISTORY TAB ═════════════════════════════════════════════════ -->
+      <section class="tab-content" id="tab-history">
+
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Workout History 📋</h1>
+            <p class="page-subtitle">Your personal training log — filtered to your account</p>
+          </div>
+          <div class="header-actions">
+            <button id="download-csv-btn" class="btn btn-secondary">⬇ Download CSV</button>
+            <button id="clear-history-btn" class="btn btn-danger-subtle">🗑️ Clear All</button>
+          </div>
+        </div>
+
+        <!-- Filter pills -->
+        <div class="filter-pills" id="filter-pills">
+          <button class="pill active" data-filter="all">All</button>
+          <button class="pill" data-filter="squat">Squat</button>
+          <button class="pill" data-filter="pushup">Push-up</button>
+          <button class="pill" data-filter="pullup">Pull-up</button>
+          <button class="pill" data-filter="lunge">Lunge</button>
+          <button class="pill" data-filter="plank">Plank</button>
+          <button class="pill" data-filter="jumping_jacks">Jumping Jacks</button>
+        </div>
+
+        <!-- Accuracy chart -->
+        <div class="panel">
+          <div class="chart-header">
+            <span class="chart-title">Recent Session Accuracy</span>
+            <span class="chart-legend">
+              <span class="legend-dot legend-good"></span> &ge;80%
+              <span class="legend-dot legend-warn"></span> 60&ndash;79%
+              <span class="legend-dot legend-bad"></span> &lt;60%
+            </span>
+          </div>
+          <div id="history-chart-container" class="history-chart-container"></div>
+        </div>
+
+        <!-- History table -->
+        <div class="panel" style="padding:0;overflow:hidden;">
+          <table id="history-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Exercise</th>
+                <th>Reps</th>
+                <th>Accuracy %</th>
+                <th>Notes</th>
+                <th class="th-action">Action</th>
+              </tr>
+            </thead>
+            <tbody id="history-body">
+              <tr>
+                <td colspan="6" class="history-empty">No sessions logged yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+      </section>
+
+      <!-- ══ PROFILE TAB ═════════════════════════════════════════════════ -->
+      <section class="tab-content" id="tab-profile">
+
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Profile &amp; Goals 👤</h1>
+            <p class="page-subtitle">Personalise your training targets and account details</p>
+          </div>
+        </div>
+
+        <div class="profile-layout">
+          <!-- Profile Card with Read-Only Summary & Edit Mode Toggle -->
+          <div class="panel profile-form-panel" id="profile-card">
+            <div class="profile-card-header">
+              <h2 id="profile-panel-title">My Profile</h2>
+              <button type="button" id="edit-profile-btn" class="btn btn-secondary btn-sm edit-profile-toggle">
+                ✏️ Edit Profile
+              </button>
+            </div>
+
+            <!-- Read-Only Summary View (Default) -->
+            <div id="profile-summary-view" class="profile-summary-view">
+              <!-- Highlighted BMI Banner -->
+              <div class="profile-bmi-banner">
+                <div class="profile-bmi-info">
+                  <span class="profile-bmi-kicker">HEALTH &amp; BODY METRIC</span>
+                  <div class="profile-bmi-main">
+                    <span class="profile-bmi-label">Body Mass Index (BMI)</span>
+                    <div class="profile-bmi-score">
+                      <strong class="profile-bmi-num" id="pv-bmi">21.2</strong>
+                      <span class="bmi-category-badge bmi-normal" id="pv-bmi-badge">Normal</span>
+                    </div>
+                  </div>
+                  <span class="profile-bmi-desc" id="pv-bmi-desc">Healthy weight range based on your current weight &amp; height.</span>
+                </div>
+              </div>
+
+              <!-- Metrics & Credentials Summary List -->
+              <div class="profile-data-grid">
+                <div class="profile-data-item">
+                  <span class="p-data-label">Full Name</span>
+                  <span class="p-data-value" id="pv-name">—</span>
+                </div>
+                <div class="profile-data-item">
+                  <span class="p-data-label">Email Address</span>
+                  <span class="p-data-value" id="pv-email">—</span>
+                </div>
+                <div class="profile-data-item">
+                  <span class="p-data-label">Fitness Goal</span>
+                  <span class="p-data-value highlight" id="pv-goal">—</span>
+                </div>
+                <div class="profile-data-item">
+                  <span class="p-data-label">Daily Rep Target</span>
+                  <span class="p-data-value" id="pv-reps">—</span>
+                </div>
+                <div class="profile-data-item">
+                  <span class="p-data-label">Body Weight</span>
+                  <span class="p-data-value" id="pv-weight">—</span>
+                </div>
+                <div class="profile-data-item">
+                  <span class="p-data-label">Height</span>
+                  <span class="p-data-value" id="pv-height">—</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Edit Profile Form (Hidden by default) -->
+            <form id="profile-form" class="profile-edit-form hidden">
+              <div class="form-group">
+                <label class="form-label" for="pf-name">Full Name</label>
+                <input class="form-input" id="pf-name" type="text" placeholder="Your name" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="pf-email">Email <span class="form-hint">(read-only)</span></label>
+                <input class="form-input" id="pf-email" type="email" disabled />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="pf-goal">Fitness Goal</label>
+                <select class="form-input" id="pf-goal">
+                  <option value="Build Muscle">Build Muscle</option>
+                  <option value="Weight Loss">Weight Loss</option>
+                  <option value="General Fitness">General Fitness</option>
+                  <option value="Endurance &amp; Stamina">Endurance &amp; Stamina</option>
+                  <option value="Rehabilitation">Rehabilitation</option>
+                </select>
+              </div>
+              <div class="form-row-2col">
+                <div class="form-group">
+                  <label class="form-label" for="pf-reps">Daily Rep Target</label>
+                  <input class="form-input" id="pf-reps" type="number" min="5" max="1000" step="5" value="50" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="pf-weight">Body Weight (kg)</label>
+                  <input class="form-input" id="pf-weight" type="number" min="20" max="300" step="0.5" value="65" required />
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="pf-height">Height (cm)</label>
+                <input class="form-input" id="pf-height" type="number" min="80" max="250" step="0.5" value="175" required />
+              </div>
+
+              <!-- Live preview in edit form -->
+              <div class="reg-bmi-card edit-bmi-preview" id="pf-bmi-card">
+                <div class="reg-bmi-header">
+                  <span class="reg-bmi-title">Updated BMI Preview</span>
+                  <span class="bmi-category-badge bmi-normal" id="pf-bmi-badge">Normal</span>
+                </div>
+                <div class="reg-bmi-val-wrap">
+                  <span class="reg-bmi-val" id="pf-bmi-val">21.2</span>
+                  <span class="reg-bmi-unit">kg/m²</span>
+                </div>
+              </div>
+
+              <div id="profile-msg" class="auth-error hidden"></div>
+              <div class="profile-actions-row">
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+                <button type="button" id="cancel-profile-btn" class="btn btn-secondary">Cancel</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Stats summary -->
+          <div class="panel profile-stats-panel">
+            <h2>Account Stats</h2>
+            <div class="profile-stat-list">
+              <div class="profile-stat-row">
+                <span class="profile-stat-label">Total Sessions</span>
+                <span class="profile-stat-value" id="ps-sessions">—</span>
+              </div>
+              <div class="profile-stat-row">
+                <span class="profile-stat-label">Total Reps Ever</span>
+                <span class="profile-stat-value" id="ps-total-reps">—</span>
+              </div>
+              <div class="profile-stat-row">
+                <span class="profile-stat-label">Avg Form Accuracy</span>
+                <span class="profile-stat-value" id="ps-avg-acc">—</span>
+              </div>
+              <div class="profile-stat-row">
+                <span class="profile-stat-label">Est. Total Calories</span>
+                <span class="profile-stat-value" id="ps-calories">—</span>
+              </div>
+              <div class="profile-stat-row">
+                <span class="profile-stat-label">Member Since</span>
+                <span class="profile-stat-value" id="ps-since">—</span>
+              </div>
+            </div>
+
+            <!-- Sample Data Loader -->
+            <div class="seed-data-panel">
+              <button type="button" id="profile-seed-btn" class="btn btn-secondary btn-full btn-seed-data">⚡ Load Sample Data</button>
+              <p class="seed-data-hint">Adds 6 realistic calisthenics sessions across the last 5 days to preview analytics</p>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+    </main>
+  </div>
 
   <script src="app.js"></script>
 </body>
-
 </html>
