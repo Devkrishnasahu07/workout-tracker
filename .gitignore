@@ -1,5 +1,8 @@
-__pycache__/
+﻿__pycache__/
+*.pyc
+.venv/
+venv/
+*.db
 uploads/
-workouts.db
-.vscode/
-pyrefly.toml
+Cloud Shell Badge Tracker.html
+New folder/
